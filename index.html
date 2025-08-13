@@ -1,0 +1,2339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DonateFlow - Recurring Donation Management Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        hydrangea: {
+                            50: '#f8f6ff',
+                            100: '#ede8ff',
+                            200: '#ddd5ff',
+                            300: '#c4b5ff',
+                            400: '#a78bff',
+                            500: '#8b64fc',
+                            600: '#7c3aed',
+                            700: '#6d28d9',
+                            800: '#5b21b6',
+                            900: '#4c1d95',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Poppins', 'system-ui', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Poppins', system-ui, -apple-system, sans-serif;
+            background-color: #f9fafb;
+        }
+
+        .gradient-primary {
+            background: linear-gradient(135deg, #8b64fc 0%, #a855f7 100%);
+        }
+        
+        .gradient-card {
+            background: linear-gradient(135deg, #f8f6ff 0%, rgba(139, 100, 252, 0.05) 100%);
+        }
+        
+        .payment-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .payment-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 20px 25px -5px rgba(139, 100, 252, 0.1), 0 10px 10px -5px rgba(139, 100, 252, 0.04);
+        }
+        
+        .calendar-cell {
+            min-height: 100px;
+            border: 2px solid #e5e7eb;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            padding: 8px;
+        }
+        
+        .calendar-cell:hover:not(.disabled) {
+            border-color: #8b64fc;
+            box-shadow: 0 4px 12px rgba(139, 100, 252, 0.15);
+        }
+        
+        .calendar-cell.has-donation {
+            background: linear-gradient(135deg, #f8f6ff 0%, #ede8ff 100%);
+            border-color: #8b64fc;
+        }
+        
+        .calendar-cell.disabled {
+            background-color: #f9fafb;
+            color: #9ca3af;
+            cursor: not-allowed;
+        }
+        
+        .calendar-cell.dragging {
+            opacity: 0.5;
+            transform: rotate(1deg);
+        }
+        
+        .calendar-cell.drag-over {
+            background: #ede8ff;
+            border: 2px dashed #8b64fc;
+        }
+        
+        .donation-bar {
+            background: linear-gradient(135deg, #8b64fc 0%, #a855f7 100%);
+            color: white;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 600;
+            position: absolute;
+            bottom: 6px;
+            left: 6px;
+            right: 6px;
+            text-align: center;
+            cursor: grab;
+        }
+
+        .donation-bar:active {
+            cursor: grabbing;
+        }
+
+        .edit-button {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            width: 20px;
+            height: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: all 0.3s ease;
+            font-size: 10px;
+            color: #6b7280;
+        }
+
+        .calendar-cell:hover .edit-button {
+            opacity: 1;
+        }
+
+        .edit-button:hover {
+            background: white;
+            color: #8b64fc;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .date-number {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .date-number.today {
+            background: linear-gradient(135deg, #8b64fc 0%, #a855f7 100%);
+            color: white;
+        }
+        
+        .animate-fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        
+        .animate-slide-up {
+            animation: slideUp 0.3s ease-out;
+        }
+        
+        .animate-pulse-soft {
+            animation: pulseSoft 2s infinite;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        
+        @keyframes slideUp {
+            from { 
+                transform: translateY(20px); 
+                opacity: 0; 
+            }
+            to { 
+                transform: translateY(0); 
+                opacity: 1; 
+            }
+        }
+        
+        @keyframes pulseSoft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .slider-container {
+            position: relative;
+            width: 100%;
+            height: 8px;
+            background: #e5e7eb;
+            border-radius: 9999px;
+            overflow: hidden;
+        }
+        
+        .slider-fill {
+            height: 100%;
+            background: linear-gradient(to right, #8b64fc 0%, #a855f7 100%);
+            border-radius: 9999px;
+            transition: width 0.2s ease;
+        }
+        
+        .slider-thumb {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 20px;
+            height: 20px;
+            background: white;
+            border: 2px solid #8b64fc;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .slider-thumb:hover {
+            box-shadow: 0 0 0 4px rgba(139, 100, 252, 0.1);
+        }
+        
+        .carousel-container {
+            overflow-x: auto;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            position: relative;
+        }
+        
+        .carousel-container::-webkit-scrollbar {
+            display: none;
+        }
+        
+        .carousel-content {
+            display: flex;
+            gap: 16px;
+            padding: 4px;
+            transition: transform 0.3s ease;
+        }
+        
+        .payment-method-card {
+            min-width: 200px;
+            flex-shrink: 0;
+        }
+
+        .carousel-nav {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid #e5e7eb;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 10;
+            transition: all 0.2s ease;
+        }
+
+        .carousel-nav:hover {
+            background: white;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .carousel-nav.prev {
+            left: -16px;
+        }
+
+        .carousel-nav.next {
+            right: -16px;
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .modal-overlay.show {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+            transform: scale(0.9);
+            transition: transform 0.3s ease;
+        }
+
+        .modal-overlay.show .modal-content {
+            transform: scale(1);
+        }
+
+        .calendar-day.next-month {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .calendar-day.next-month:hover {
+            border-color: #e5e7eb;
+            background-color: transparent;
+        }
+
+        .add-event-btn {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            width: 20px;
+            height: 20px;
+            background: rgba(139, 100, 252, 0.8);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: all 0.3s ease;
+            font-size: 12px;
+            color: white;
+        }
+
+        .calendar-day:hover .add-event-btn {
+            opacity: 1;
+        }
+
+        .add-event-btn:hover {
+            background: rgba(139, 100, 252, 1);
+            transform: scale(1.1);
+        }
+
+        .payment-form-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .payment-form-modal.show {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        @media (max-width: 899px) {
+            /* Main dashboard layout */
+            .dashboard-view {
+                flex-direction: column;
+            }
+
+            .dashboard-sidebar,
+            .dashboard-content {
+                width: 100%;
+            }
+
+            .dashboard-sidebar {
+                margin-bottom: 24px;
+            }
+
+            /* Donations table adjustments */
+            .bg-white.rounded-2xl.shadow-lg.overflow-hidden .grid.grid-cols-5 {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+
+            .bg-white.rounded-2xl.shadow-lg.overflow-hidden .grid.grid-cols-5 > div:nth-child(2),
+            .bg-white.rounded-2xl.shadow-lg.overflow-hidden .grid.grid-cols-5 > div:nth-child(4) {
+                display: none;
+            }
+
+            #donations-table .table-row > div:nth-child(2),
+            #donations-table .table-row > div:nth-child(4) {
+                display: none;
+            }
+
+            #donations-table .table-row > div {
+                width: 33.333333%;
+            }
+
+            /* Calendar mobile styles */
+            .calendar-day {
+                min-height: 60px;
+                padding: 4px;
+            }
+            
+            .donation-block {
+                font-size: 10px;
+                padding: 2px 4px;
+            }
+            
+            .grid-cols-7 {
+                gap: 2px;
+            }
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center; 
+            padding: 4px 16px 4px 2px;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .status-badge-modal {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px 12px; 
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        
+        .status-complete {
+            background-color: #dcfce7;
+            color: #166534;
+        }
+        
+        .status-pending {
+            background-color: #fef3c7;
+            color: #92400e;
+        }
+
+        .status-upcoming {
+            background-color: #e0e7ff;  
+            color: #3730a3;            
+        }
+        
+        .status-failed {
+            background-color: #fee2e2;
+            color: #991b1b;
+        }
+
+        .table-row {
+            transition: background-color 0.15s ease;
+        }
+        
+        .table-row:hover {
+            background-color: #f9fafb;
+        }
+
+        .modal-enter {
+            animation: modalEnter 0.3s ease-out;
+        }
+        
+        @keyframes modalEnter {
+            from {
+                opacity: 0;
+                transform: scale(0.95);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+
+        .transition-all {
+            transition: all 0.2s ease;
+        }
+        
+        .transition-colors {
+            transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        input:focus,
+        button:focus {
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(139, 100, 252, 0.1);
+        }
+
+        /* Calendar Day Styles */
+        .calendar-day {
+            aspect-ratio: 1;
+            min-height: 80px;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .calendar-day:hover {
+            border-color: #8b5cf6;
+            background-color: #f5f3ff;
+        }
+
+        .calendar-day.selected {
+            border-color: #8b5cf6;
+            background-color: #ede9fe;
+        }
+
+        .calendar-day.past {
+            background-color: #f9fafb;
+            color: #9ca3af;
+            cursor: default;
+        }
+
+        .calendar-day.past:hover {
+            border-color: #e5e7eb;
+            background-color: #f9fafb;
+        }
+
+        .calendar-day.has-donation {
+            background-color: #ede9fe;
+            border-color: #8b5cf6;
+        }
+
+        .donation-block {
+            background: linear-gradient(135deg, #8b5cf6, #a855f7);
+            color: white;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            margin-top: 4px;
+            position: relative;
+            cursor: pointer;
+        }
+
+        .donation-block:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 8px rgba(139, 92, 246, 0.3);
+        }
+
+        .edit-icon {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+            padding: 2px;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+
+        .donation-block:hover .edit-icon {
+            opacity: 1;
+        }
+
+        .donation-block.dragging {
+            opacity: 0.5;
+            transform: rotate(5deg);
+            z-index: 1000;
+        }
+
+        .calendar-day.drag-over {
+            background-color: #ddd6fe;
+            border-color: #8b5cf6;
+            border-width: 2px;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #c4b5fd;
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a78bfa;
+        }
+
+        @media (max-width: 768px) {
+            .calendar-day {
+                min-height: 60px;
+                padding: 4px;
+            }
+            
+            .donation-block {
+                font-size: 10px;
+                padding: 2px 4px;
+            }
+            
+            .grid-cols-7 {
+                gap: 2px;
+            }
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body class="bg-gray-50 font-sans antialiased">
+    <!-- Authentication Page -->
+    <div id="auth-page" class="min-h-screen bg-gradient-to-br from-hydrangea-50 to-purple-50 flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white rounded-xl shadow-lg animate-slide-up">
+            <div class="p-8 text-center">
+                <h1 class="text-3xl font-bold bg-gradient-to-r from-hydrangea-700 to-purple-600 bg-clip-text text-transparent mb-2">
+                    DonateFlow
+                </h1>
+                <p id="auth-subtitle" class="text-gray-600 mb-8">Welcome back! Sign in to continue.</p>
+            </div>
+            
+            <div class="px-8 pb-8">
+                <!-- Success Message -->
+                <div id="success-message" class="hidden mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
+                    <div class="flex items-center">
+                        <i class="w-4 h-4 text-green-600 mr-2"></i>
+                        <span class="text-green-700">Account created successfully! Please sign in.</span>
+                    </div>
+                </div>
+                
+                <!-- Error Message -->
+                <div id="error-message" class="hidden mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
+                    <span class="text-red-700" id="error-text"></span>
+                </div>
+                
+                <form id="auth-form" class="space-y-4">
+                    <!-- Name field (signup only) -->
+                    <div id="name-field" class="hidden">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Full Name</label>
+                        <input type="text" id="name" placeholder="Alex Rivera" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-hydrangea-500 focus:border-transparent">
+                    </div>
+                    
+                    <!-- Email field -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Email Address</label>
+                        <input type="email" id="email" placeholder="you@example.com" required
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-hydrangea-500 focus:border-transparent">
+                    </div>
+                    
+                    <!-- Password field -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Password</label>
+                        <input type="password" id="password" placeholder="••••••••" required
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-hydrangea-500 focus:border-transparent">
+                    </div>
+                    
+                    <!-- Confirm Password field (signup only) -->
+                    <div id="confirm-password-field" class="hidden">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Confirm Password</label>
+                        <input type="password" id="confirm-password" placeholder="••••••••"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-hydrangea-500 focus:border-transparent">
+                    </div>
+                    
+                    <button type="submit" id="auth-submit" class="w-full gradient-primary text-white py-3 rounded-lg font-medium hover:opacity-90 transition-opacity">
+                        Sign In
+                    </button>
+                </form>
+                
+                <div class="text-center mt-6">
+                    <button id="toggle-auth" class="text-hydrangea-600 font-medium hover:text-hydrangea-700">
+                        Don't have an account? Sign Up
+                    </button>
+                </div>
+                
+                <!-- Demo Accounts -->
+                <div id="demo-accounts" class="mt-8 text-center">
+                    <p class="text-sm text-gray-500 mb-4">Or use demo accounts:</p>
+                    <div class="space-y-2 text-sm">
+                        <div class="flex justify-between items-center bg-gray-50 rounded-lg p-2 cursor-pointer hover:bg-gray-100"
+                             onclick="app.fillDemoAccount('simon@example.com', 'password123')">
+                            <span class="text-hydrangea-600 font-medium">simon@example.com</span>
+                            <span class="text-gray-500">password123</span>
+                        </div>
+                        <div class="flex justify-between items-center bg-gray-50 rounded-lg p-2 cursor-pointer hover:bg-gray-100" 
+                             onclick="app.fillDemoAccount('alex@example.com', 'password123')">
+                            <span class="text-hydrangea-600 font-medium">alex@example.com</span>
+                            <span class="text-gray-500">password123</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Application -->
+    <div id="main-app" class="hidden min-h-screen">
+        <!-- Navigation -->
+        <nav class="bg-white shadow-sm border-b border-gray-200 px-4 py-4">
+            <div class="max-w-7xl mx-auto flex items-center justify-between">
+                <div class="flex items-center">
+                    <h1 class="text-2xl font-bold text-hydrangea-600">DonateFlow</h1>
+                    <div class="ml-4 flex items-center text-sm text-gray-500">
+                        <div class="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                        <span>Connected</span>
+                    </div>
+                </div>
+                
+                <div class="relative">
+                    <button id="user-menu-btn" class="flex items-center justify-center gap-2 bg-hydrangea-100 hover:bg-hydrangea-200 rounded-full pl-4 pr-0 py-2 transition-colors">
+                        <div class="w-8 h-8 bg-hydrangea-600 rounded-full flex items-center justify-center text-white font-medium text-sm" id="user-avatar">S</div>
+                        <span class="text-sm font-medium text-gray-700" id="user-name">Simon Says</span>
+                        <i class="w-4 h-4 text-gray-500"></i>
+                    </button>
+                    
+                    <div id="user-menu" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
+                        <button id="dashboard-btn" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center">
+                            <i class="w-4 h-4 mr-2"></i>
+                            Dashboard
+                        </button>
+                        <button id="calendar-btn" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center hidden">
+                            <i class="w-4 h-4 mr-2"></i>
+                            Calendar
+                        </button>
+                        <hr class="my-2">
+                        <button id="logout-btn" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center">
+                            <i class="w-4 h-4 mr-2"></i>
+                            Logout
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Calendar View -->
+        <div id="calendar-view" class="max-w-7xl mx-auto p-4">
+            <!-- Impact Banner -->
+            <div class="gradient-primary rounded-2xl p-6 mb-6 text-white">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <h2 class="text-2xl font-bold mb-2">Your Impact This Year</h2>
+                        <p class="text-hydrangea-100">Making a difference, one donation at a time</p>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-4xl font-bold" id="total-impact">$875</div>
+                        <div class="text-hydrangea-200 text-sm" id="people-helped">3500 people helped</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Calendar Section -->
+                <div class="lg:col-span-2">
+                    <div class="bg-white rounded-2xl shadow-lg p-6">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="text-xl font-semibold text-gray-800" id="current-month">June 2025</h3>
+                            <div class="flex space-x-2">
+                                <button id="prev-month" class="p-2 hover:bg-gray-100 rounded-lg transition-colors">
+                                    &lt;
+                                </button>
+                                <button id="next-month" class="p-2 hover:bg-gray-100 rounded-lg transition-colors">
+                                    &gt;
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-7 gap-1">
+                            <!-- Calendar headers -->
+                            <div class="text-center text-sm font-medium text-gray-500 py-2">Sun</div>
+                            <div class="text-center text-sm font-medium text-gray-500 py-2">Mon</div>
+                            <div class="text-center text-sm font-medium text-gray-500 py-2">Tue</div>
+                            <div class="text-center text-sm font-medium text-gray-500 py-2">Wed</div>
+                            <div class="text-center text-sm font-medium text-gray-500 py-2">Thu</div>
+                            <div class="text-center text-sm font-medium text-gray-500 py-2">Fri</div>
+                            <div class="text-center text-sm font-medium text-gray-500 py-2">Sat</div>
+                        </div>
+                        
+                        <div id="calendar-grid" class="grid grid-cols-7 gap-1 mt-2">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Panel -->
+                <div class="space-y-6">
+                    <!-- Create Donation Form -->
+                    <div id="donation-form" class="bg-white rounded-2xl shadow-lg p-6 hidden">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-4">Create Donation</h3>
+                        <form id="donation-form-element" class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Organization Name</label>
+                                <select id="organization-select" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hydrangea-500 focus:border-hydrangea-500">
+                                    <option value="">Select organization</option>
+                                    <option value="Red Cross">Red Cross</option>
+                                    <option value="Doctors Without Borders">Doctors Without Borders</option>
+                                    <option value="World Wildlife Fund">World Wildlife Fund</option>
+                                    <option value="Habitat for Humanity">Habitat for Humanity</option>
+                                    <option value="United Way">United Way</option>
+                                </select>
+                            </div>
+                            
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Monthly Amount ($)</label>
+                                    <input type="number" id="monthly-amount" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hydrangea-500 focus:border-hydrangea-500" placeholder="200" min="1">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Date of Month</label>
+                                    <select id="date-of-month" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hydrangea-500 focus:border-hydrangea-500">
+                                        <option value="">Select day</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Recurs How Many Times?</label>
+                                <select id="recurrence" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hydrangea-500 focus:border-hydrangea-500">
+                                    <option value="">Select recurrence</option>
+                                    <option value="1">Once</option>
+                                    <option value="3">3 times</option>
+                                    <option value="6">6 times</option>
+                                    <option value="12">12 times</option>
+                                    <option value="24">24 times</option>
+                                    <option value="indefinite">Indefinite</option>
+                                </select>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Select a Cause</label>
+                                <select id="cause-select" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hydrangea-500 focus:border-hydrangea-500">
+                                    <option value="">Select cause</option>
+                                    <option value="Disaster Relief">Disaster Relief</option>
+                                    <option value="Healthcare">Healthcare</option>
+                                    <option value="Education">Education</option>
+                                    <option value="Environment">Environment</option>
+                                    <option value="Housing">Housing</option>
+                                    <option value="Poverty">Poverty</option>
+                                </select>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Payment Method</label>
+                                <select id="payment-method" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hydrangea-500 focus:border-hydrangea-500">
+                                    <option value="">Select payment method</option>
+                                    <option value="Visa ****4242">Visa ****4242</option>
+                                    <option value="Mastercard ****5555">Mastercard ****5555</option>
+                                </select>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Description (Optional)</label>
+                                <textarea id="donation-description" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hydrangea-500 focus:border-hydrangea-500" rows="3" placeholder="Additional notes about this donation..."></textarea>
+                            </div>
+                            
+                            <div class="flex space-x-3">
+                                <button type="button" id="cancel-donation" class="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
+                                    Cancel
+                                </button>
+                                <button type="submit" class="flex-1 gradient-primary text-white px-4 py-2 rounded-lg hover:opacity-90 transition-opacity">
+                                    Create Donation
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Amount Adjustment -->
+                    <div id="amount-adjustment" class="bg-white rounded-2xl shadow-lg p-6 hidden">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-4">Adjust Amount</h3>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Selected Date</label>
+                                <p class="text-gray-600" id="selected-date">Friday, June 20, 2025</p>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Amount: <span id="slider-value" class="text-hydrangea-600 font-semibold">$290</span></label>
+                                <input type="range" id="amount-slider" class="w-full" min="10" max="500" value="290" step="5">
+                                <div class="flex justify-between text-sm text-gray-500 mt-1">
+                                    <span>$10</span>
+                                    <span>$500</span>
+                                </div>
+                            </div>
+                            
+                            <button id="update-amount" class="w-full gradient-primary text-white py-2 rounded-lg hover:opacity-90 transition-opacity">
+                                Update Amount
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Payment Methods Carousel -->
+                    <div class="bg-white rounded-2xl shadow-lg p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Payment Methods</h3>
+                        </div>
+                        
+                        <div class="carousel-container relative">
+                            <div class="carousel-nav prev hidden" id="payment-carousel-prev">
+                                <i class="w-4 h-4 text-gray-600"></i>
+                            </div>
+                            <div class="carousel-nav next hidden" id="payment-carousel-next">
+                                <i class="w-4 h-4 text-gray-600"></i>
+                            </div>
+                            
+                            <div class="carousel-content" id="payment-carousel">
+                                <div class="payment-method-card payment-card border border-gray-200 rounded-lg p-4 relative">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center">
+                                            <div class="w-10 h-6 bg-blue-600 rounded flex items-center justify-center text-white text-xs font-bold mr-3">
+                                                VISA
+                                            </div>
+                                            <div>
+                                                <p class="font-medium text-gray-800">**** 4242</p>
+                                                <p class="text-sm text-hydrangea-600 font-medium">Default</p>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center space-x-2">
+                                            <button class="text-gray-400 hover:text-gray-600">
+                                                <i class="w-4 h-4"></i>
+                                            </button>
+                                            <button class="text-gray-400 hover:text-red-600">
+                                                <i class="w-4 h-4"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="payment-method-card payment-card border border-gray-200 rounded-lg p-4">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center">
+                                            <div class="w-10 h-6 bg-red-600 rounded flex items-center justify-center text-white text-xs font-bold mr-3">
+                                                MC
+                                            </div>
+                                            <div>
+                                                <p class="font-medium text-gray-800">**** 5555</p>
+                                                <p class="text-sm text-gray-500">
+                                                    <button class="text-hydrangea-600 hover:text-hydrangea-700">New Default?</button>
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center space-x-2">
+                                            <button class="text-gray-400 hover:text-gray-600">
+                                                <i class="w-4 h-4"></i>
+                                            </button>
+                                            <button class="text-gray-400 hover:text-red-600">
+                                                <i class="w-4 h-4"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="payment-method-card payment-card border-2 border-dashed border-gray-300 rounded-lg p-4 flex items-center justify-center min-h-[80px]">
+                                    <button id="add-new-card-btn" class="text-gray-500 hover:text-hydrangea-600 font-medium text-center w-full justify-center">
+                                        Add New Card
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Impact Calculator -->
+                    <div class="bg-white rounded-2xl shadow-lg p-6">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-4">Impact Calculator</h3>
+                        <div class="space-y-3">
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">Monthly Total</span>
+                                <span class="font-semibold text-gray-800" id="monthly-total">$375</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">Yearly Total</span>
+                                <span class="font-semibold text-hydrangea-600 text-lg" id="yearly-total">$4,500</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard View -->
+        <div id="dashboard-view" class="hidden max-w-7xl mx-auto p-4">
+            <div class="dashboard-view flex items-start space-x-6">
+                <!-- User Profile Sidebar -->
+                <div class="dashboard-sidebar w-80 bg-white rounded-2xl shadow-lg p-6">
+                    <div class="text-center mb-6">
+                        <div class="w-20 h-20 bg-hydrangea-600 rounded-full flex items-center justify-center text-white text-2xl font-bold mx-auto mb-4" id="dashboard-avatar">S</div>
+                        <h2 class="text-xl font-bold text-gray-800" id="dashboard-user-name">Simon Says</h2>
+                        <p id="donor-duration" class="text-hydrangea-600 font-medium">Donor for 7 months</p>
+                    </div>
+                    
+                    <div class="space-y-2">
+                        <button class="w-full text-left px-4 py-3 bg-hydrangea-50 text-hydrangea-600 rounded-lg font-medium flex items-center">
+                            <i class="w-4 h-4 mr-3"></i>
+                            Dashboard
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Main Dashboard Content -->
+                <div class="dashboard-content flex-1">
+                    <div class="mb-6">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-2xl font-bold text-gray-800" id="total-donations">8 Total Donations</h2>
+                        </div>
+                    </div>
+                    
+                    <!-- Donations Table -->
+                    <div class="bg-white rounded-2xl shadow-lg overflow-hidden">
+                        <div class="px-6 py-4 border-b border-gray-200">
+                            <div class="grid grid-cols-5 gap-4 text-sm font-medium text-gray-500 uppercase tracking-wider">
+                                <div>DONATION</div>
+                                <div>FORM</div>
+                                <div>DATE</div>
+                                <div>STATUS</div>
+                                <div>ACTIONS</div>
+                            </div>
+                        </div>
+                        
+                        <div id="donations-table" class="divide-y divide-gray-200">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment Method Form Modal -->
+    <div id="payment-form-modal" class="payment-form-modal">
+        <div class="modal-content">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-semibold text-gray-800">Add Payment Method</h3>
+                <button id="close-payment-modal" class="text-gray-400 hover:text-gray-600">
+                    <i class="w-6 h-6"></i>
+                </button>
+            </div>
+            
+            <form id="payment-method-form" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Card Type</label>
+                    <select id="card-type" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hydrangea-500 focus:border-hydrangea-500" required>
+                        <option value="">Select card type</option>
+                        <option value="visa">Visa</option>
+                        <option value="mastercard">Mastercard</option>
+                        <option value="amex">American Express</option>
+                        <option value="discover">Discover</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Card Number</label>
+                    <input type="text" id="card-number" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hydrangea-500 focus:border-hydrangea-500" placeholder="**** **** **** 1234" maxlength="19" required>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Expiry Date</label>
+                        <input type="text" id="expiry-date" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hydrangea-500 focus:border-hydrangea-500" placeholder="MM/YY" maxlength="5" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">CVV</label>
+                        <input type="text" id="cvv" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hydrangea-500 focus:border-hydrangea-500" placeholder="123" maxlength="4" required>
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Cardholder Name</label>
+                    <input type="text" id="cardholder-name" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hydrangea-500 focus:border-hydrangea-500" placeholder="John Doe" required>
+                </div>
+                
+                <div class="flex items-center">
+                    <input type="checkbox" id="set-default" class="w-4 h-4 text-hydrangea-600 border-gray-300 rounded focus:ring-hydrangea-500">
+                    <label for="set-default" class="ml-2 text-sm text-gray-700">Set as default payment method</label>
+                </div>
+                
+                <div id="card-error" class="text-red-600 text-sm text-center mt-4 hidden">Wrong Credentials!</div>
+                <div class="flex space-x-3 mt-6">
+                    <button type="button" id="cancel-payment-form" class="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit" class="flex-1 gradient-primary text-white px-4 py-2 rounded-lg hover:opacity-90 transition-opacity">
+                        Add Payment Method
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal for Donation Details -->
+    <div id="donation-modal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-semibold text-gray-800">Donation Details</h3>
+                <button id="close-modal" class="text-gray-400 hover:text-gray-600">
+                    <i class="w-6 h-6"></i>
+                </button>
+            </div>
+            
+            <div id="modal-body" class="space-y-4">
+            </div>
+            
+            <div id="modal-actions" class="flex space-x-3 mt-6">
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DonateFlow Application JavaScript
+        class DonateFlowApp {
+            constructor() {
+                this.currentUser = null;
+                this.currentDate = new Date();
+                this.donations = [];
+                this.paymentMethods = [];
+                this.selectedDate = null;
+                this.currentView = 'calendar';
+                this.isLoginMode = true;
+                this.isDragging = false;
+                this.draggedDonation = null;
+                this.carouselPosition = 0;
+                this.registeredUsers = this.loadRegisteredUsers();
+                
+                this.init();
+            }
+
+            init() {
+                this.initializeEventListeners();
+                this.initializeDateSelect();
+                
+                // Show auth screen initially
+                this.showAuthScreen();
+            }
+
+            initializeEventListeners() {
+                // Auth form handlers
+                document.getElementById('auth-form').addEventListener('submit', (e) => this.handleAuth(e));
+                document.getElementById('toggle-auth').addEventListener('click', () => this.toggleAuthMode());
+
+                // Navigation handlers
+                document.getElementById('user-menu-btn').addEventListener('click', () => this.toggleUserMenu());
+                document.getElementById('dashboard-btn').addEventListener('click', () => this.showDashboard());
+                document.getElementById('calendar-btn').addEventListener('click', () => this.showCalendar());
+                document.getElementById('logout-btn').addEventListener('click', () => this.logout());
+
+                // Calendar navigation
+                document.getElementById('prev-month').addEventListener('click', () => this.navigateMonth(-1));
+                document.getElementById('next-month').addEventListener('click', () => this.navigateMonth(1));
+
+                // Donation form handlers
+                document.getElementById('donation-form-element').addEventListener('submit', (e) => this.handleDonationSubmit(e));
+                document.getElementById('cancel-donation').addEventListener('click', () => this.hideDonationForm());
+
+                // Amount adjustment
+                document.getElementById('amount-slider').addEventListener('input', (e) => this.updateSliderValue(e));
+                document.getElementById('update-amount').addEventListener('click', () => this.updateDonationAmount());
+
+                // Modal handlers
+                document.getElementById('close-modal').addEventListener('click', () => this.closeModal());
+                document.getElementById('donation-modal').addEventListener('click', (e) => {
+                    if (e.target.id === 'donation-modal') this.closeModal();
+                });
+
+                // Payment carousel handlers
+                document.getElementById('payment-carousel-prev').addEventListener('click', () => this.moveCarousel(-1));
+                document.getElementById('payment-carousel-next').addEventListener('click', () => this.moveCarousel(1));
+
+                // Payment method form handlers
+                document.getElementById('add-new-card-btn').addEventListener('click', () => this.showPaymentForm());
+                document.getElementById('close-payment-modal').addEventListener('click', () => this.closePaymentForm());
+                document.getElementById('cancel-payment-form').addEventListener('click', () => this.closePaymentForm());
+                document.getElementById('payment-method-form').addEventListener('submit', (e) => this.handlePaymentMethodSubmit(e));
+                document.getElementById('payment-form-modal').addEventListener('click', (e) => {
+                    if (e.target.id === 'payment-form-modal') this.closePaymentForm();
+                });
+
+                // Close dropdowns when clicking outside
+                document.addEventListener('click', (e) => this.handleDocumentClick(e));
+            }
+
+            initializeDateSelect() {
+                const dateSelect = document.getElementById('date-of-month');
+                for (let i = 1; i <= 31; i++) {
+                    const option = document.createElement('option');
+                    option.value = i;
+                    option.textContent = i;
+                    dateSelect.appendChild(option);
+                }
+            }
+
+            loadRegisteredUsers() {
+                const stored = localStorage.getItem('donateflow_users');
+                return stored ? JSON.parse(stored) : {};
+            }
+
+            saveRegisteredUsers() {
+                localStorage.setItem('donateflow_users', JSON.stringify(this.registeredUsers));
+            }
+
+            getMonthDifference(later, earlier) {
+                return (
+                    later.getFullYear() * 12 + later.getMonth()
+                    - (earlier.getFullYear() * 12 + earlier.getMonth())
+                );
+            }
+
+            loadSampleData() {
+                // Sample donation data
+                this.donations = [
+                    {
+                        id: 1,
+                        organization: 'Red Cross',
+                        amount: 25,
+                        date: new Date(2025, 2, 19), 
+                        status: 'complete',
+                        cause: 'Disaster Relief',
+                        paymentMethod: 'Visa ****4242',
+                        description: 'Monthly donation for disaster relief efforts',
+                        type: 'one-time'
+                    },
+                    {
+                        id: 2,
+                        organization: 'Doctors Without Borders',
+                        amount: 200,
+                        date: new Date(2025, 0, 2), 
+                        status: 'complete',
+                        cause: 'Healthcare',
+                        paymentMethod: 'Visa ****4242',
+                        description: 'Supporting medical missions worldwide',
+                        type: 'one-time'
+                    },
+                    {
+                        id: 3,
+                        organization: 'World Wildlife Fund',
+                        amount: 200,
+                        date: new Date(2025, 0, 16), 
+                        status: 'complete',
+                        cause: 'Environment',
+                        paymentMethod: 'Visa ****4242',
+                        description: 'Protecting endangered species',
+                        type: 'one-time'
+                    },
+                    {
+                        id: 4,
+                        organization: 'Habitat for Humanity',
+                        amount: 200,
+                        date: new Date(2025, 0, 30), 
+                        status: 'complete',
+                        cause: 'Housing',
+                        paymentMethod: 'Visa ****4242',
+                        description: 'Building homes for families in need',
+                        type: 'one-time'
+                    },
+                    {
+                        id: 5,
+                        organization: 'United Way',
+                        amount: 100,
+                        date: new Date(2025, 5, 5), 
+                        status: 'pending',
+                        cause: 'Education',
+                        paymentMethod: 'Visa ****4242',
+                        description: 'Supporting local education programs',
+                        type: 'recurring'
+                    },
+                    {
+                        id: 6,
+                        organization: 'Red Cross',
+                        amount: 150,
+                        date: new Date(2025, 5, 15), 
+                        status: 'pending',
+                        cause: 'Disaster Relief',
+                        paymentMethod: 'Mastercard ****5555',
+                        description: 'Emergency response fund',
+                        type: 'recurring'
+                    },
+                    {
+                        id: 7,
+                        organization: 'Doctors Without Borders',
+                        amount: 75,
+                        date: new Date(2025, 5, 20), 
+                        status: 'pending',
+                        cause: 'Healthcare',
+                        paymentMethod: 'Visa ****4242',
+                        description: 'Medical supplies for crisis areas',
+                        type: 'recurring'
+                    },
+                    {
+                        id: 8,
+                        organization: 'World Wildlife Fund',
+                        amount: 50,
+                        date: new Date(2025, 5, 25), 
+                        status: 'pending',
+                        cause: 'Environment',
+                        paymentMethod: 'Visa ****4242',
+                        description: 'Conservation efforts',
+                        type: 'recurring'
+                    }
+                ];
+            }
+
+            fillDemoAccount(email, password) {
+                document.getElementById('email').value = email;
+                document.getElementById('password').value = password;
+            }
+
+            toggleAuthMode() {
+                this.isLoginMode = !this.isLoginMode;
+                const nameField = document.getElementById('name-field');
+                const confirmField = document.getElementById('confirm-password-field');
+                const submitBtn = document.getElementById('auth-submit');
+                const toggleBtn = document.getElementById('toggle-auth');
+                const subtitle = document.getElementById('auth-subtitle');
+
+                if (this.isLoginMode) {
+                    nameField.classList.add('hidden');
+                    confirmField.classList.add('hidden');
+                    submitBtn.textContent = 'Sign In';
+                    toggleBtn.textContent = "Don't have an account? Sign Up";
+                    subtitle.textContent = 'Welcome back! Sign in to continue.';
+                } else {
+                    nameField.classList.remove('hidden');
+                    confirmField.classList.remove('hidden');
+                    submitBtn.textContent = 'Create Account';
+                    toggleBtn.textContent = 'Already have an account? Sign In';
+                    subtitle.textContent = 'Join the movement! Create account.';
+                }
+
+                const demoAccounts = document.getElementById('demo-accounts');
+                if (demoAccounts) {
+                    demoAccounts.classList.toggle('hidden', !this.isLoginMode);
+                }
+            }
+
+            showAuthScreen() {
+                document.getElementById('auth-page').classList.remove('hidden');
+                document.getElementById('main-app').classList.add('hidden');
+            }
+
+            hideAuthScreen() {
+                document.getElementById('auth-page').classList.add('hidden');
+                document.getElementById('main-app').classList.remove('hidden');
+            }
+
+            handleAuth(e) {
+                e.preventDefault();
+                
+                if (this.isLoginMode) {
+                    this.handleLogin();
+                } else {
+                    this.handleSignup();
+                }
+            }
+
+            handleLogin() {
+                const email = document.getElementById('email').value;
+                const password = document.getElementById('password').value;
+
+                // Check demo accounts first
+                const demoAccounts = {
+                    'alex@example.com': { name: 'Alex Rivera', password: 'password123' },
+                    'simon@example.com': { name: 'Simon Says', password: 'password123' },
+                    'mia@example.com': { name: 'Mia Chen', password: 'password123' },
+                    'sam@example.com': { name: 'Sam Johnson', password: 'password123' },
+                    'chloe@example.com': { name: 'Chloe Davis', password: 'password123' },
+                    'ben@example.com': { name: 'Ben Wilson', password: 'password123' }
+                };
+
+                // Check registered users
+                const allAccounts = { ...demoAccounts, ...this.registeredUsers };
+
+                if (allAccounts[email] && allAccounts[email].password === password) {
+                    this.currentUser = {
+                        email: email,
+                        name: allAccounts[email].name,
+                        avatar: allAccounts[email].name.charAt(0).toUpperCase()
+                    };
+
+                    this.loadUserData(); 
+                    this.hideAuthScreen();
+                    this.updateUserInfo();
+                    this.showCalendar();
+                } else {
+                    this.showError('Invalid credentials. Please try again or use demo accounts.');
+                }
+            }
+
+            handleSignup() {
+                const name = document.getElementById('name').value;
+                const email = document.getElementById('email').value;
+                const password = document.getElementById('password').value;
+                const confirmPassword = document.getElementById('confirm-password').value;
+
+                if (password !== confirmPassword) {
+                    this.showError('Passwords do not match!');
+                    return;
+                }
+
+                // Check if user already exists
+                if (this.registeredUsers[email]) {
+                    this.showError('An account with this email already exists!');
+                    return;
+                }
+
+                // Register new user
+                this.registeredUsers[email] = {
+                    name: name,
+                    password: password
+                };
+
+                localStorage.setItem(`${email}_paymentMethods`, JSON.stringify([]));
+
+                // Save to localStorage
+                this.saveRegisteredUsers();
+
+                // Show success and redirect to login
+                const successMsg = document.getElementById('success-message');
+                successMsg.classList.remove('hidden');
+                this.toggleAuthMode();
+                
+                // Pre-fill login form
+                document.getElementById('email').value = email;
+                document.getElementById('password').value = password;
+            }
+
+            showError(message) {
+                const errorMsg = document.getElementById('error-message');
+                const errorText = document.getElementById('error-text');
+                errorText.textContent = message;
+                errorMsg.classList.remove('hidden');
+                
+                setTimeout(() => {
+                    errorMsg.classList.add('hidden');
+                }, 5000);
+            }
+
+            updateUserInfo() {
+                if (this.currentUser) {
+                    document.getElementById('user-name').textContent = this.currentUser.name;
+                    document.getElementById('user-avatar').textContent = this.currentUser.avatar;
+                    document.getElementById('dashboard-user-name').textContent = this.currentUser.name;
+                    document.getElementById('dashboard-avatar').textContent = this.currentUser.avatar;
+
+                    const durationEl = document.getElementById('donor-duration');
+                    if (durationEl) {
+                        if (this.donations.length === 0) {
+                            durationEl.textContent = "New Donor";
+                        } else {
+                            const firstDonation = this.donations.reduce((earliest, d) =>
+                                d.date < earliest.date ? d : earliest
+                            );
+                            const months = this.getMonthDifference(new Date(), new Date(firstDonation.date));
+                            durationEl.textContent = `Donor for ${months === 0 ? 'less than 1' : months} month${months === 1 ? '' : 's'}`;
+                        }
+                    }
+                }
+            }
+
+            toggleUserMenu() {
+                const menu = document.getElementById('user-menu');
+                menu.classList.toggle('hidden');
+            }
+
+            handleDocumentClick(e) {
+                const userMenu = document.getElementById('user-menu');
+                const userMenuBtn = document.getElementById('user-menu-btn');
+                
+                if (!userMenuBtn.contains(e.target) && !userMenu.contains(e.target)) {
+                    userMenu.classList.add('hidden');
+                }
+            }
+
+            showDashboard() {
+                this.currentView = 'dashboard';
+                document.getElementById('calendar-view').classList.add('hidden');
+                document.getElementById('dashboard-view').classList.remove('hidden');
+                document.getElementById('dashboard-btn').classList.add('hidden');
+                document.getElementById('calendar-btn').classList.remove('hidden');
+                document.getElementById('user-menu').classList.add('hidden');
+                
+                document.getElementById('total-donations').textContent = `${this.donations.length} Total Donations`;
+
+                this.renderDonationHistory();
+            }
+
+            showCalendar() {
+                this.currentView = 'calendar';
+                document.getElementById('dashboard-view').classList.add('hidden');
+                document.getElementById('calendar-view').classList.remove('hidden');
+                document.getElementById('calendar-btn').classList.add('hidden');
+                document.getElementById('dashboard-btn').classList.remove('hidden');
+                document.getElementById('user-menu').classList.add('hidden');
+                
+                this.renderCalendar();
+                this.updateImpactStats();
+                this.renderPaymentMethods();
+            }
+
+            logout() {
+                this.currentUser = null;
+                this.donations = [];
+                this.selectedDate = null;
+                this.showAuthScreen();
+                document.getElementById('user-menu').classList.add('hidden');
+                
+                // Reset forms
+                document.getElementById('auth-form').reset();
+                document.getElementById('success-message').classList.add('hidden');
+                document.getElementById('error-message').classList.add('hidden');
+            }
+
+            loadUserData() {
+                if (!this.currentUser) return;
+                const email = this.currentUser.email;
+
+                // Load Donations
+                const userDonations = localStorage.getItem(`donateflow_donations_${email}`);
+                if (userDonations) {
+                    this.donations = JSON.parse(userDonations).map(d => {
+                        d.date = new Date(d.date);
+                        return d;
+                    });
+                } else {
+                    if (email === 'simon@example.com' && !localStorage.getItem(userDonations)) {
+                        this.loadSampleData(); 
+                        localStorage.setItem(userDonations, "true");
+                        this.saveUserData();
+                    } else {
+                        this.donations = [];
+                    }
+                }
+
+                // Load Payment Methods
+                const userPaymentMethods = localStorage.getItem(`donateflow_payment_methods_${email}`);
+                if (userPaymentMethods) {
+                    this.paymentMethods = JSON.parse(userPaymentMethods);
+                } else {
+                    if (email === 'simon@example.com') {
+                        this.paymentMethods = [
+                            { id: 1, type: 'visa', number: '4242', name: 'Visa ****4242', isDefault: true },
+                            { id: 2, type: 'mastercard', number: '5555', name: 'Mastercard ****5555', isDefault: false }
+                        ];
+                        this.saveUserData(); 
+                    } else {
+                        this.paymentMethods = []; 
+                        this.saveUserData();
+                    }
+                }
+            }
+
+            saveUserData() {
+                if (!this.currentUser) return;
+                const email = this.currentUser.email;
+
+                // Save Donations
+                localStorage.setItem(`donateflow_donations_${email}`, JSON.stringify(this.donations));
+
+                // Save Payment Methods
+                localStorage.setItem(`donateflow_payment_methods_${email}`, JSON.stringify(this.paymentMethods));
+            }
+
+            navigateMonth(direction) {
+                this.currentDate.setMonth(this.currentDate.getMonth() + direction);
+                this.renderCalendar();
+            }
+
+            renderCalendar() {
+                const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
+                                   'July', 'August', 'September', 'October', 'November', 'December'];
+                
+                document.getElementById('current-month').textContent = 
+                    `${monthNames[this.currentDate.getMonth()]} ${this.currentDate.getFullYear()}`;
+
+                const firstDay = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 1);
+                const lastDay = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth() + 1, 0);
+                const startDate = new Date(firstDay);
+                startDate.setDate(startDate.getDate() - firstDay.getDay());
+
+                const calendarGrid = document.getElementById('calendar-grid');
+                calendarGrid.innerHTML = '';
+
+                for (let i = 0; i < 42; i++) {
+                    const date = new Date(startDate);
+                    date.setDate(startDate.getDate() + i);
+                    
+                    const dayElement = this.createDayElement(date);
+                    calendarGrid.appendChild(dayElement);
+                }
+
+            }
+
+            createDayElement(date) {
+                const dayElement = document.createElement('div');
+                dayElement.className = 'calendar-day';
+                
+                const isCurrentMonth = date.getMonth() === this.currentDate.getMonth();
+                const isToday = this.isToday(date);
+                const isPast = date < new Date().setHours(0, 0, 0, 0);
+                const isNextMonth = date.getMonth() > this.currentDate.getMonth() || 
+                                  (date.getMonth() === 0 && this.currentDate.getMonth() === 11);
+                
+                if (!isCurrentMonth) {
+                    dayElement.classList.add('text-gray-400');
+                    if (isNextMonth) {
+                        dayElement.classList.add('next-month');
+                    }
+                }
+                
+                if (isPast) {
+                    dayElement.classList.add('past');
+                }
+                
+                if (isToday) {
+                    dayElement.classList.add('today');
+                }
+
+                dayElement.innerHTML = `<div class="text-sm font-medium">${date.getDate()}</div>`;
+                
+                // Add donations for this date
+                const dayDonations = this.donations.filter(donation => 
+                    this.isSameDay(donation.date, date)
+                );
+                
+                dayDonations.forEach(donation => {
+                    const donationBlock = this.createDonationBlock(donation, isPast);
+                    dayElement.appendChild(donationBlock);
+                    dayElement.classList.add('has-donation');
+                });
+
+                if (!isPast && !isNextMonth && isCurrentMonth) {
+                    const addEventBtn = document.createElement('div');
+                    addEventBtn.className = 'add-event-btn';
+                    addEventBtn.innerHTML = '+';
+                    addEventBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        this.selectDate(date, dayDonations);
+                    });
+                    dayElement.appendChild(addEventBtn);
+                }
+
+                dayElement.addEventListener('click', () => {
+                    if (isNextMonth) {
+                        return; 
+                    }
+                    if (!isPast || dayDonations.length > 0) {
+                        this.selectDate(date, dayDonations);
+                    }
+                });
+
+                if (isCurrentMonth && !isPast) {
+                    dayElement.addEventListener('dragover', (e) => this.handleDragOver(e));
+                    dayElement.addEventListener('drop', (e) => this.handleDrop(e, date));
+                }
+
+                return dayElement;
+            }
+
+            createDonationBlock(donation, isPast) {
+                const block = document.createElement('div');
+                block.className = 'donation-block';
+                block.innerHTML = `
+                    $${donation.amount}
+                    ${!isPast ? '<div class="edit-icon"><i class="w-3 h-3 text-white"></i></div>' : ''}
+                `;
+                
+                block.setAttribute('draggable', !isPast);
+                block.setAttribute('data-donation-id', donation.id);
+                
+                if (!isPast) {
+                    block.addEventListener('dragstart', (e) => this.handleDragStart(e, donation));
+                    block.addEventListener('dragend', (e) => this.handleDragEnd(e));
+                }
+                
+                block.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (!isPast) {
+                        this.showAmountAdjustment(donation);
+                    } else {
+                        this.showDonationDetails(donation);
+                    }
+                });
+                
+                return block;
+            }
+
+            selectDate(date, donations) {
+                this.selectedDate = date;
+                
+                document.querySelectorAll('.calendar-day.selected').forEach(day => {
+                    day.classList.remove('selected');
+                });
+                
+                event.currentTarget.classList.add('selected');
+                
+                if (donations.length === 0 && date >= new Date().setHours(0, 0, 0, 0)) {
+                    this.showDonationForm(date);
+                } else if (donations.length > 0) {
+                    this.showDonationDetails(donations[0]);
+                }
+            }
+
+            showDonationForm(date) {
+                const form = document.getElementById('donation-form');
+                const amountAdjustment = document.getElementById('amount-adjustment');
+                
+                amountAdjustment.classList.add('hidden');
+                form.classList.remove('hidden');
+                
+                // Pre-fill date
+                const dateOfMonthSelect = document.getElementById('date-of-month');
+                dateOfMonthSelect.value = date.getDate();
+            }
+
+            hideDonationForm() {
+                document.getElementById('donation-form').classList.add('hidden');
+            }
+
+            showAmountAdjustment(donation) {
+                const form = document.getElementById('donation-form');
+                const amountAdjustment = document.getElementById('amount-adjustment');
+                
+                form.classList.add('hidden');
+                amountAdjustment.classList.remove('hidden');
+                
+                // Update selected date and amount
+                document.getElementById('selected-date').textContent = 
+                    donation.date.toLocaleDateString('en-US', { 
+                        weekday: 'long', 
+                        year: 'numeric', 
+                        month: 'long', 
+                        day: 'numeric' 
+                    });
+                
+                document.getElementById('amount-slider').value = donation.amount;
+                document.getElementById('slider-value').textContent = `$${donation.amount}`;
+                
+                // Store current donation for updating
+                this.currentAdjustmentDonation = donation;
+            }
+
+            showDonationDetails(donation) {
+                const modal = document.getElementById('donation-modal');
+                const modalBody = document.getElementById('modal-body');
+                const modalActions = document.getElementById('modal-actions');
+
+                document.querySelector('#donation-modal .modal-content h3').textContent = 'Donation Details';
+                
+                const isPast = this.isPast(donation.date);
+                let displayStatus = donation.status;
+                if (donation.status === 'pending' && !isPast) {
+                    displayStatus = 'upcoming';
+                }
+                const statusClass = displayStatus === 'complete' ? 'status-complete' :
+                                    displayStatus === 'upcoming' ? 'status-upcoming' :
+                                    displayStatus === 'pending' ? 'status-pending' : 'status-failed';
+                
+                modalBody.innerHTML = `
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Organization</label>
+                            <p class="text-gray-900 font-medium">${donation.organization}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Amount</label>
+                            <p class="text-gray-900 font-medium text-xl text-hydrangea-600">$${donation.amount}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Date</label>
+                            <p class="text-gray-900">${donation.date.toLocaleDateString('en-US', { 
+                                weekday: 'long', 
+                                year: 'numeric', 
+                                month: 'long', 
+                                day: 'numeric' 
+                            })}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                            <span class="status-badge-modal ${statusClass}">
+                                ${displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1)}
+                            </span>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Cause</label>
+                            <p class="text-gray-900">${donation.cause}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Payment Method</label>
+                            <p class="text-gray-900">${donation.paymentMethod}</p>
+                        </div>
+                    </div>
+                    ${donation.description ? `
+                        <div class="mt-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                            <p class="text-gray-900">${donation.description}</p>
+                        </div>
+                    ` : ''}
+                `;
+                
+                modalActions.innerHTML = '';
+                if (!isPast) {
+                    modalActions.innerHTML = `
+                        <button onclick="app.showAmountAdjustment(app.donations.find(d => d.id === ${donation.id})); app.closeModal();" 
+                                class="px-4 py-2 bg-hydrangea-600 text-white rounded-lg hover:bg-hydrangea-700 transition-colors">
+                            Adjust Amount
+                        </button>
+                        <button onclick="app.deleteDonation(${donation.id}); app.closeModal();" 
+                                class="px-4 py-2 border border-red-300 text-red-600 rounded-lg hover:bg-red-50 transition-colors">
+                            Cancel Donation
+                        </button>
+                    `;
+                }
+                
+                modal.classList.add('show');
+            }
+
+            showReceiptModal(donationId) {
+                const donation = this.donations.find(d => d.id === donationId);
+                const modal = document.getElementById('donation-modal');
+                const modalBody = document.getElementById('modal-body');
+                const modalActions = document.getElementById('modal-actions');
+
+                document.querySelector('#donation-modal .modal-content h3').textContent = 'Donation Details';
+
+                const isPast = this.isPast(donation.date);
+                let displayStatus = donation.status;
+                if (donation.status === 'pending' && !isPast) {
+                    displayStatus = 'upcoming';
+                }
+                
+                const statusClass = displayStatus === 'complete' ? 'status-complete' :
+                                    displayStatus === 'upcoming' ? 'status-upcoming' :
+                                    displayStatus === 'pending' ? 'status-pending' : 'status-failed';
+
+                modalBody.innerHTML = `
+                    <div class="grid grid-cols-2 gap-4">
+                        <div><label class="block text-sm font-medium text-gray-700 mb-1">Organization</label>
+                            <p class="text-gray-900 font-medium">${donation.organization}</p></div>
+                        <div><label class="block text-sm font-medium text-gray-700 mb-1">Amount</label>
+                            <p class="text-gray-900 font-medium text-xl text-hydrangea-600">$${donation.amount}</p></div>
+                        <div><label class="block text-sm font-medium text-gray-700 mb-1">Date</label>
+                            <p class="text-gray-900">${donation.date.toLocaleDateString('en-US', { 
+                                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
+                            })}</p></div>
+                        <div><label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                            <span class="status-badge ${statusClass}">${displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1)}</span></div>
+                        <div><label class="block text-sm font-medium text-gray-700 mb-1">Cause</label>
+                            <p class="text-gray-900">${donation.cause}</p></div>
+                        <div><label class="block text-sm font-medium text-gray-700 mb-1">Payment Method</label>
+                            <p class="text-gray-900">${donation.paymentMethod}</p></div>
+                    </div>
+                    ${donation.description ? `
+                        <div class="mt-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                            <p class="text-gray-900">${donation.description}</p>
+                        </div>` : ''}
+                `;
+                
+                let disabled = (displayStatus === 'pending' || displayStatus === 'upcoming');
+                modalActions.innerHTML = `
+                <button onclick="${disabled ? '' : `app.downloadReceipt(${donation.id})`}"
+                    class="px-4 py-2 rounded-lg transition-colors ${disabled ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-hydrangea-600 text-white hover:bg-hydrangea-700'}"
+                    ${disabled ? 'disabled' : ''}>
+                    Download Receipt
+                </button>
+                `;
+
+                modal.classList.add('show');
+            }
+
+            showCardDetailsModal(cardId) {
+                const method = this.paymentMethods.find(c => c.id === cardId);
+                const modal = document.getElementById('donation-modal');
+                const modalBody = document.getElementById('modal-body');
+                const modalActions = document.getElementById('modal-actions');
+
+                document.querySelector('#donation-modal .modal-content h3').textContent = 'Card Details';
+
+                modalBody.innerHTML = `
+                <div class="space-y-4 text-center">
+                    <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Cardholder</label>
+                    <p class="text-gray-900 font-medium">${method.cardholder || 'N/A'}</p>
+                    </div>
+                    <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Card Number</label>
+                    <p class="text-gray-900">**** ${method.number}</p>
+                    </div>
+                    <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Card Type</label>
+                    <p class="text-gray-900 capitalize">${method.type}</p>
+                    </div>
+                    <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Expiry</label>
+                    <p class="text-gray-900">${method.expiry}</p>
+                    </div>
+                </div>
+                `;
+
+                modalActions.innerHTML = `
+                    <button onclick="app.deletePaymentMethod(${method.id}); app.closeModal();" 
+                        class="w-full bg-red-600 text-white py-2 rounded-lg hover:bg-red-700 transition">
+                        Delete Card
+                    </button>
+                `;
+
+                modal.classList.add('show');
+            }
+
+            deletePaymentMethod(id) {
+                this.paymentMethods = this.paymentMethods.filter(card => card.id !== id);
+                this.saveUserData();
+                this.renderPaymentMethods();
+            }
+
+            downloadReceiptAsPDF(donationId) {
+                const donation = this.donations.find(d => d.id === donationId);
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+
+                doc.setFontSize(16);
+                doc.text("Donation Receipt", 20, 20);
+                doc.setFontSize(12);
+                doc.text(`Organization: ${donation.organization}`, 20, 40);
+                doc.text(`Amount: $${donation.amount}`, 20, 50);
+                doc.text(`Date: ${donation.date.toLocaleDateString()}`, 20, 60);
+                doc.text(`Payment Method: ${donation.paymentMethod}`, 20, 70);
+                doc.text(`Cause: ${donation.cause}`, 20, 80);
+                if (donation.description) doc.text(`Description: ${donation.description}`, 20, 90);
+
+                doc.save(`receipt_${donation.id}.pdf`);
+            }
+
+            closeModal() {
+                const modal = document.getElementById('donation-modal');
+                modal.classList.remove('show');
+            }
+
+            deleteDonation(donationId) {
+
+                if (this.currentAdjustmentDonation && this.currentAdjustmentDonation.id === donationId) {
+                    document.getElementById('amount-adjustment').classList.add('hidden');
+                    this.currentAdjustmentDonation = null;
+                }
+
+                this.donations = this.donations.filter(d => d.id !== donationId);
+                this.renderCalendar();
+                this.updateImpactStats();
+                this.saveUserData();
+            }
+
+            updateSliderValue(e) {
+                document.getElementById('slider-value').textContent = `$${e.target.value}`;
+            }
+
+            updateDonationAmount() {
+                if (this.currentAdjustmentDonation) {
+                    const newAmount = parseInt(document.getElementById('amount-slider').value);
+                    this.currentAdjustmentDonation.amount = newAmount;
+                    
+                    // Update the calendar display
+                    this.renderCalendar();
+                    this.updateImpactStats();
+                    this.saveUserData();
+                    
+                    // Hide adjustment panel
+                    document.getElementById('amount-adjustment').classList.add('hidden');
+                    
+                    alert('Donation amount updated successfully!');
+                }
+            }
+
+            handleDonationSubmit(e) {
+                e.preventDefault();
+                
+                const organization = document.getElementById('organization-select').value;
+                const amount = parseInt(document.getElementById('monthly-amount').value);
+                const dayOfMonth = parseInt(document.getElementById('date-of-month').value);
+                const recurrence = document.getElementById('recurrence').value;
+                const cause = document.getElementById('cause-select').value;
+                const paymentMethod = document.getElementById('payment-method').value;
+                const description = document.getElementById('donation-description').value;
+                
+                // Create recurring donations if recurrence is selected
+                if (recurrence && recurrence !== '1') {
+                    const donationsToCreate = recurrence === 'indefinite' ? 12 : parseInt(recurrence);
+                    
+                    for (let i = 0; i < donationsToCreate; i++) {
+                        const donationDate = new Date(this.selectedDate.getFullYear(), this.selectedDate.getMonth() + i, dayOfMonth);
+                        
+                        const newDonation = {
+                            id: this.donations.length + 1 + i,
+                            organization: organization,
+                            amount: amount,
+                            date: donationDate,
+                            status: 'pending',
+                            cause: cause,
+                            paymentMethod: paymentMethod,
+                            description: description,
+                            type: 'recurring'
+                        };
+                        
+                        this.donations.push(newDonation);
+                    }
+                } else {
+                    // Single donation
+                    const newDonation = {
+                        id: this.donations.length + 1,
+                        organization: organization,
+                        amount: amount,
+                        date: new Date(this.selectedDate.getFullYear(), this.selectedDate.getMonth(), dayOfMonth),
+                        status: 'pending',
+                        cause: cause,
+                        paymentMethod: paymentMethod,
+                        description: description,
+                        type: 'one-time'
+                    };
+                    
+                    this.donations.push(newDonation);
+                }
+                
+                this.hideDonationForm();
+                this.renderCalendar();
+                this.updateImpactStats();
+                this.saveUserData();
+                
+                alert('Donation(s) scheduled successfully!');
+            }
+
+            handleDragStart(e, donation) {
+                this.isDragging = true;
+                this.draggedDonation = donation;
+                e.target.classList.add('dragging');
+            }
+
+            handleDragEnd(e) {
+                this.isDragging = false;
+                this.draggedDonation = null;
+                e.target.classList.remove('dragging');
+                
+                // Remove drag-over class from all cells
+                document.querySelectorAll('.calendar-day').forEach(day => {
+                    day.classList.remove('drag-over');
+                });
+            }
+
+            handleDragOver(e) {
+                if (this.isDragging) {
+                    e.preventDefault();
+                    e.currentTarget.classList.add('drag-over');
+                }
+            }
+
+            handleDrop(e, date) {
+                e.preventDefault();
+                e.currentTarget.classList.remove('drag-over');
+                
+                if (this.draggedDonation && !this.isPast(date)) {
+                    // Update donation date
+                    this.draggedDonation.date = new Date(date);
+                    
+                    // Re-render calendar
+                    this.renderCalendar();
+                    this.saveUserData();
+                    
+                    alert('Donation rescheduled successfully!');
+                }
+            }
+
+            renderDonationHistory() {
+                const table = document.getElementById('donations-table');
+                table.innerHTML = '';
+
+                this.donations.forEach(donation => {
+                    const row = document.createElement('div');
+                    row.className = 'donations-table-row table-row px-6 py-4 grid grid-cols-5 gap-4 items-center';
+                    
+                    const isPast = this.isPast(donation.date);
+                    let displayStatus = donation.status;
+                    if (donation.status === 'pending' && !isPast) {
+                        displayStatus = 'upcoming';
+                    }
+
+                    const statusClass = displayStatus === 'complete' ? 'status-complete' :
+                                        displayStatus === 'upcoming' ? 'status-upcoming' :
+                                        displayStatus === 'pending' ? 'status-pending' : 'status-failed';
+                    
+                    row.innerHTML = `
+                        <div>
+                            <span class="label md:hidden">Donation:</span>
+                            <div>
+                                <div class="font-semibold text-gray-800">$${donation.amount}.00</div>
+                                <div class="text-sm text-gray-500">ID: ${donation.id}</div>
+                            </div>
+                        </div>
+                        <div>
+                            <span class="label md:hidden">Form:</span>
+                            <span class="text-gray-600">${donation.type === 'recurring' ? 'Recurring Donation' : 'Donation Form'}</span>
+                        </div>
+                        <div>
+                            <span class="label md:hidden">Date:</span>
+                            <div class="text-gray-600">
+                                <div>${donation.date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</div>
+                                <div class="text-sm text-gray-500">12:00 AM</div>
+                            </div>
+                        </div>
+                        <div>
+                            <span class="label md:hidden">Status:</span>
+                            <span class="status-badge ${statusClass}">
+                                <i class="w-3 h-3 mr-1"></i>
+                                ${displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1)}
+                            </span>
+                        </div>
+                        <div>
+                            <span class="label md:hidden">Actions:</span>
+                            <button onclick="app.showReceiptModal(${donation.id})" class="text-green-600 hover:text-green-700 font-medium text-sm">
+                                View Receipt →
+                            </button>
+                        </div>
+                    `;
+                    
+                    table.appendChild(row);
+                });
+                
+            }
+
+            showReceiptNotification() {
+                alert("A Receipt for Download would be generated here");
+            }
+
+            updateImpactStats() {
+                const now = new Date();
+                const currentYear = now.getFullYear();
+
+                // Sum for the current month
+                const monthlyTotal = this.donations
+                    .filter(d => d.date.getFullYear() === currentYear && d.date.getMonth() === now.getMonth())
+                    .reduce((sum, d) => sum + d.amount, 0);
+
+                // Sum for the whole year
+                const yearlyTotal = this.donations
+                    .filter(d => d.date.getFullYear() === currentYear)
+                    .reduce((sum, d) => sum + d.amount, 0);
+
+                // Sum all donations up to today (cumulative impact)
+                const totalSoFar = this.donations
+                    .filter(d => d.date <= now)
+                    .reduce((sum, d) => sum + d.amount, 0);
+
+                const peopleHelped = Math.floor(totalSoFar / 2.5);
+
+                document.getElementById('monthly-total').textContent = `$${monthlyTotal.toLocaleString()}`;
+                document.getElementById('yearly-total').textContent = `$${yearlyTotal.toLocaleString()}`;
+                document.getElementById('total-impact').textContent = `$${totalSoFar.toLocaleString()}`;
+                document.getElementById('people-helped').textContent = `${peopleHelped.toLocaleString()} people helped`;
+            }
+
+            isToday(date) {
+                const today = new Date();
+                return this.isSameDay(date, today);
+            }
+
+            isSameDay(date1, date2) {
+                return date1.getFullYear() === date2.getFullYear() &&
+                       date1.getMonth() === date2.getMonth() &&
+                       date1.getDate() === date2.getDate();
+            }
+
+            isPast(date) {
+                return date < new Date().setHours(0, 0, 0, 0);
+            }
+
+            moveCarousel(direction) {
+                const carousel = document.getElementById('payment-carousel');
+                const cardWidth = 220; 
+                const maxScroll = carousel.scrollWidth - carousel.clientWidth;
+                
+                this.carouselPosition += direction * cardWidth;
+                this.carouselPosition = Math.max(0, Math.min(this.carouselPosition, maxScroll));
+                
+                carousel.scrollTo({
+                    left: this.carouselPosition,
+                    behavior: 'smooth'
+                });
+            }
+
+            showPaymentForm() {
+                const modal = document.getElementById('payment-form-modal');
+                modal.classList.add('show');
+            }
+
+            closePaymentForm() {
+                const modal = document.getElementById('payment-form-modal');
+                modal.classList.remove('show');
+                document.getElementById('payment-method-form').reset();
+            }
+
+            handlePaymentMethodSubmit(e) {
+                e.preventDefault();
+                
+                const cardType = document.getElementById('card-type').value;
+                const cardNumber = document.getElementById('card-number').value;
+                const expiryDate = document.getElementById('expiry-date').value;
+                const cvv = document.getElementById('cvv').value;
+                const cardholderName = document.getElementById('cardholder-name').value;
+
+                document.getElementById('card-error').classList.add('hidden');
+
+                const isCardNumberValid = /^\d{16}$/.test(cardNumber.replace(/\s+/g, ''));
+                const isCvvValid = /^\d{3}$/.test(cvv);
+                const isNameValid = cardholderName.trim().length >= 2;
+                const isExpiryValid = (() => {
+                    const match = expiryDate.match(/^(\d{2})\/(\d{2})$/);
+                    if (!match) return false;
+                    const [ , mm, yy ] = match;
+                    const month = parseInt(mm, 10);
+                    const year = parseInt(yy, 10) + 2000;
+                    if (month < 1 || month > 12) return false;
+                    const now = new Date();
+                    const exp = new Date(year, month - 1, 1);
+                    return exp >= new Date(now.getFullYear(), now.getMonth(), 1);
+                })();
+
+                if (!isCardNumberValid || !isCvvValid || !isNameValid || !isExpiryValid) {
+                    document.getElementById('card-error').classList.remove('hidden');
+                    return;
+                }
+
+                const setDefault = document.getElementById('set-default').checked;
+                
+                // Format card number to show last 4 digits
+                const lastFour = cardNumber.replace(/\s/g, '').slice(-4);
+                
+                if (setDefault) {
+                    this.paymentMethods.forEach(method => {
+                        method.isDefault = false;
+                    });
+                }
+                
+                // Create new payment method
+                const newPaymentMethod = {
+                    id: this.paymentMethods.length + 1,
+                    type: cardType,
+                    number: lastFour,
+                    name: `${cardType.charAt(0).toUpperCase() + cardType.slice(1)} ****${lastFour}`,
+                    isDefault: setDefault,
+                    cardholder: cardholderName,
+                    expiry: expiryDate
+                };
+                
+                this.paymentMethods.push(newPaymentMethod);
+                this.saveUserData();
+                this.renderPaymentMethods();
+                this.closePaymentForm();
+                
+                alert('Payment method added successfully!');
+            }
+
+            renderPaymentMethods() {
+                const carousel = document.getElementById('payment-carousel');
+                const existingCards = carousel.querySelectorAll('.payment-method-card:not(:last-child)');
+                existingCards.forEach(card => card.remove());
+                
+                // Get the "Add New Card" button
+                const addCardBtn = carousel.querySelector('.payment-method-card:last-child');
+                
+                this.paymentMethods.forEach((method, index) => {
+                    const cardElement = document.createElement('div');
+                    cardElement.className = 'payment-method-card payment-card border border-gray-200 rounded-lg p-4 relative';
+                    
+                    const cardTypeColors = {
+                        visa: 'bg-blue-600',
+                        mastercard: 'bg-red-600',
+                        amex: 'bg-green-600',
+                        discover: 'bg-orange-600'
+                    };
+                    
+                    const cardTypeAbbr = {
+                        visa: 'VISA',
+                        mastercard: 'MC',
+                        amex: 'AMEX',
+                        discover: 'DISC'
+                    };
+                    
+                    cardElement.innerHTML = `
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center">
+                                <div class="w-10 h-6 ${cardTypeColors[method.type]} rounded flex items-center justify-center text-white text-xs font-bold mr-3">
+                                    ${cardTypeAbbr[method.type]}
+                                </div>
+                                <div>
+                                    <p class="font-medium text-gray-800">**** ${method.number}</p>
+                                    <p class="text-sm ${method.isDefault ? 'text-hydrangea-600 font-medium' : 'text-gray-500'}">
+                                        ${method.isDefault ? 'Default' : `<button class="text-hydrangea-600 hover:text-hydrangea-700" onclick="app.setDefaultPayment(${method.id})">Make Default?</button>`}
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <button class="text-gray-400 hover:text-gray-600">
+                                    <i class="w-4 h-4"></i>
+                                </button>
+                                <button class="text-gray-400 hover:text-red-600" onclick="app.deletePaymentMethod(${method.id})">
+                                    <i class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+
+                    cardElement.onclick = () => app.showCardDetailsModal(method.id);
+                    
+                    carousel.insertBefore(cardElement, addCardBtn);
+                });
+                
+            }
+
+            setDefaultPayment(methodId) {
+                this.paymentMethods.forEach(method => {
+                    method.isDefault = method.id === methodId;
+                });
+                this.saveUserData();
+                this.renderPaymentMethods();
+            }
+
+            deletePaymentMethod(methodId) {
+                if (confirm('Are you sure you want to delete this payment method?')) {
+                    this.paymentMethods = this.paymentMethods.filter(method => method.id !== methodId);
+                    this.saveUserData();
+                    this.renderPaymentMethods();
+                }
+            }
+        }
+
+        // Initialize the application when the page loads
+        let app;
+        window.addEventListener('DOMContentLoaded', () => {
+            app = new DonateFlowApp();
+        });
+    </script>
+</body>
+</html>
